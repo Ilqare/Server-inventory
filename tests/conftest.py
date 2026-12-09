@@ -9,7 +9,8 @@ from app.main import app
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
+    monkeypatch.setenv("API_KEY", "test-key")
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -26,5 +27,7 @@ def client():
             db.close()
 
     app.dependency_overrides[get_db] = override_get_db
-    yield TestClient(app)
+    test_client = TestClient(app)
+    test_client.headers.update({"X-API-Key": "test-key"})
+    yield test_client
     app.dependency_overrides.clear()

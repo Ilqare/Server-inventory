@@ -15,6 +15,16 @@ jobs:
       - run: pip install -r requirements.txt
       - run: pytest
 
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pip-audit
+      - run: pip-audit -r requirements.txt
+
   docker:
     runs-on: ubuntu-latest
     steps:
@@ -22,13 +32,23 @@ jobs:
       - name: Build image
         run: docker build -t server-inventory .
       - name: Run container
-        run: docker run -d -p 8000:8000 --name api server-inventory
+        run: docker run -d -p 8000:8000 -e API_KEY=ci-test-key --name api server-inventory
       - name: Wait for API
         run: sleep 5
-      - name: Create a server through the container
+      - name: Write without key must be rejected
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://localhost:8000/servers \
+            -H "Content-Type: application/json" \
+            -d '{"name": "web01", "ip": "10.0.0.5"}')
+          echo "Status without key: $code"
+          test "$code" = "401"
+      - name: Create a server with the key
         run: |
           curl -f -X POST http://localhost:8000/servers \
             -H "Content-Type: application/json" \
+            -H "X-API-Key: ci-test-key" \
             -d '{"name": "web01", "ip": "10.0.0.5"}'
       - name: List servers
         run: curl -f http://localhost:8000/servers
+      - name: Container must not run as root
+        run: docker exec api whoami | grep -v root
