@@ -1,10 +1,13 @@
+import os
 import requests
 
 API_URL = "http://127.0.0.1:8000"
+API_KEY = os.getenv("API_KEY", "")
 
 
 def call_api(method: str, path: str, **kwargs):
-    response = requests.request(method, API_URL + path, timeout=5, **kwargs)
+        response = requests.request(method, API_URL + path, timeout=5,
+                                headers={"X-API-Key": API_KEY}, **kwargs)
     if not response.ok:
         raise RuntimeError(f"API error {response.status_code}: {response.text}")
     return response.json() if response.content else None
