@@ -1,10 +1,15 @@
 import ipaddress
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field, field_validator
 
+from fastapi import Depends, FastAPI, HTTPException
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.database import Base, engine, get_db
+from app.models import Server
+
+Base.metadata.create_all(bind=engine)
 app = FastAPI(title="Server Inventory")
-servers: dict[int, dict] = {}
-next_id = 1
 
 
 class ServerIn(BaseModel):
@@ -19,38 +24,49 @@ class ServerIn(BaseModel):
         return value
 
 
-def get_or_404(server_id: int) -> dict:
-    if server_id not in servers:
+class ServerOut(ServerIn):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+
+
+def get_or_404(db: Session, server_id: int) -> Server:
+    server = db.get(Server, server_id)
+    if server is None:
         raise HTTPException(status_code=404, detail="Server not found")
-    return servers[server_id]
+    return server
 
 
-@app.post("/servers", status_code=201)
-def create_server(data: ServerIn):
-    global next_id
-    servers[next_id] = {"id": next_id, **data.model_dump()}
-    next_id += 1
-    return servers[next_id - 1]
+@app.post("/servers", status_code=201, response_model=ServerOut)
+def create_server(data: ServerIn, db: Session = Depends(get_db)):
+    server = Server(**data.model_dump())
+    db.add(server)
+    db.commit()
+    db.refresh(server)
+    return server
 
 
-@app.get("/servers")
-def list_servers():
-    return list(servers.values())
+@app.get("/servers", response_model=list[ServerOut])
+def list_servers(db: Session = Depends(get_db)):
+    return db.scalars(select(Server)).all()
 
 
-@app.get("/servers/{server_id}")
-def read_server(server_id: int):
-    return get_or_404(server_id)
+@app.get("/servers/{server_id}", response_model=ServerOut)
+def read_server(server_id: int, db: Session = Depends(get_db)):
+    return get_or_404(db, server_id)
 
 
-@app.put("/servers/{server_id}")
-def update_server(server_id: int, data: ServerIn):
-    get_or_404(server_id)
-    servers[server_id] = {"id": server_id, **data.model_dump()}
-    return servers[server_id]
+@app.put("/servers/{server_id}", response_model=ServerOut)
+def update_server(server_id: int, data: ServerIn, db: Session = Depends(get_db)):
+    server = get_or_404(db, server_id)
+    for field, value in data.model_dump().items():
+        setattr(server, field, value)
+    db.commit()
+    db.refresh(server)
+    return server
 
 
 @app.delete("/servers/{server_id}", status_code=204)
-def delete_server(server_id: int):
-    get_or_404(server_id)
-    del servers[server_id]
+def delete_server(server_id: int, db: Session = Depends(get_db)):
+    server = get_or_404(db, server_id)
+    db.delete(server)
+    db.commit()
