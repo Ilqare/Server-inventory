@@ -52,3 +52,15 @@ A console application that manages a list of servers through our own CRUD API
 
 &#x20;  - If it fails or times out, a clear error message is shown and the app does not crash.
 
+
+
+6\. As an admin, I want only authorized users to change data so that nobody can edit or delete my inventory by accident or on purpose.
+
+&#x20;  - Create, update and delete requests with a valid X-API-Key header work as before.
+
+&#x20;  - Create, update and delete requests with a missing or wrong key return 401 and nothing is changed.
+
+&#x20;  - If no API key is configured on the server, all write requests return 401.
+
+&#x20;  - Listing and reading servers does not need a key.
+
